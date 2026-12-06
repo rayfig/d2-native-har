@@ -1,0 +1,17 @@
+{
+  "name": "@wenfolio/d2-native",
+  "version": "1.0.0",
+  "description": "HarmonyOS NEXT native offline D2 SVG renderer",
+  "author": { "name": "Wenfolio", "email": "contact@wenfolio.com" },
+  "repository": "https://github.com/rayfig/d2-native-har",
+  "license": "MPL-2.0",
+  "artifactType": "original",
+  "main": "Index.ets",
+  "keywords": ["d2", "diagram", "svg", "offline"],
+  "nativeComponents": [
+    { "name": "libd2_native_engine.so", "compatibleSdkVersion": 23, "compatibleSdkType": "HarmonyOS", "linkLibraries": [] }
+  ],
+  "dependencies": {
+    "libd2_native_bridge.so": "file:./src/main/cpp/types/libd2_native_bridge"
+  }
+}

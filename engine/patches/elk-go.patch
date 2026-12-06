@@ -1,0 +1,111 @@
+--- a/layout.go
++++ b/layout.go
+@@ -10,6 +10,7 @@
+ 
+ import (
+ 	"bytes"
++	"context"
+ 	"encoding/json"
+ 	"fmt"
+ 	"io"
+@@ -22,14 +23,34 @@
+ // Layout computes layout in place. Like elkjs, it preserves the input graph's
+ // element and slice order and adds computed shape and edge-route fields.
+ func Layout(input *Graph) error {
++	return LayoutContext(context.Background(), input)
++}
++
++type contextMonitor struct{ ctx context.Context }
++
++func (m contextMonitor) Begin(string, float64)                {}
++func (m contextMonitor) Worked(float64)                       {}
++func (m contextMonitor) Done()                                {}
++func (m contextMonitor) Canceled() bool                       { return m.ctx.Err() != nil }
++func (m contextMonitor) Subtask(float64) core.ProgressMonitor { return m }
++
++func LayoutContext(ctx context.Context, input *Graph) error {
++	if err := ctx.Err(); err != nil {
++		return err
++	}
+ 	options, algorithms := defaultRegistries()
+ 	codec := core.NewCodec(options)
+ 	model, err := codec.Import(input)
+ 	if err != nil {
+ 		return fmt.Errorf("import ELK graph: %w", err)
+ 	}
+-	if err := core.NewEngine(options, algorithms).Layout(model); err != nil {
++	engine := core.NewEngine(options, algorithms)
++	engine.Monitor = contextMonitor{ctx: ctx}
++	if err := engine.Layout(model); err != nil {
+ 		return fmt.Errorf("layout ELK graph: %w", err)
++	}
++	if err := ctx.Err(); err != nil {
++		return err
+ 	}
+ 	if err := codec.TransferLayout(model); err != nil {
+ 		return fmt.Errorf("export ELK layout: %w", err)
+@@ -39,6 +60,13 @@
+ 
+ // LayoutJSON is the byte-oriented equivalent of Layout.
+ func LayoutJSON(input []byte) ([]byte, error) {
++	return LayoutJSONContext(context.Background(), input)
++}
++
++func LayoutJSONContext(ctx context.Context, input []byte) ([]byte, error) {
++	if err := ctx.Err(); err != nil {
++		return nil, err
++	}
+ 	decoder := json.NewDecoder(bytes.NewReader(input))
+ 	decoder.UseNumber()
+ 	var value graphjson.Graph
+@@ -52,7 +80,7 @@
+ 		}
+ 		return nil, fmt.Errorf("decode ELK graph: %w", err)
+ 	}
+-	if err := Layout(&value); err != nil {
++	if err := LayoutContext(ctx, &value); err != nil {
+ 		return nil, err
+ 	}
+ 	output, err := json.Marshal(&value)
+--- a/internal/core/engine.go
++++ b/internal/core/engine.go
+@@ -53,6 +53,9 @@
+ func (engine *Engine) resolveAlgorithms(model *graph.Model) error {
+ 	nodes := append([]graph.NodeID{model.Root}, model.Descendants(model.Root)...)
+ 	for _, nodeID := range nodes {
++		if engine.Monitor.Canceled() {
++			return nil
++		}
+ 		node := model.Node(nodeID)
+ 		if graph.Get(&node.Properties, NoLayout) {
+ 			continue
+@@ -148,6 +151,9 @@
+ 		graph.Set(&model.Edge(edgeID).Properties, NoLayout, true)
+ 	}
+ 	if !algorithmExecuted {
++		if monitor.Canceled() {
++			return nil, nil
++		}
+ 		if err := engine.executeAlgorithm(model, parent, algorithm, monitor); err != nil {
+ 			return nil, err
+ 		}
+--- a/internal/layeredlayout/provider.go
++++ b/internal/layeredlayout/provider.go
+@@ -167,11 +167,17 @@
+ 	monitor core.ProgressMonitor,
+ ) error {
+ 	for _, strategy := range run.configuration.Intermediates.Slot(slot) {
++		if monitor.Canceled() {
++			return nil
++		}
+ 		if err := runIntermediate(arena, run.graphID, strategy); err != nil {
+ 			return err
+ 		}
+ 	}
+ 	if runPhase && slot < len(run.phases) {
++		if monitor.Canceled() {
++			return nil
++		}
+ 		if err := run.phases[slot].Process(arena, run.graphID); err != nil {
+ 			return err
+ 		}

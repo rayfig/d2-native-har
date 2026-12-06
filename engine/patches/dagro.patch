@@ -1,0 +1,87 @@
+--- a/layout.go
++++ b/layout.go
+@@ -1,6 +1,7 @@
+ package dagro
+ 
+ import (
++	"context"
+ 	"fmt"
+ 	"math"
+ 	"strings"
+@@ -15,11 +16,18 @@
+ // Layout runs the verified Dagre 3.1.1 default-path profile and writes
+ // coordinates and routes back to g. The input graph's topology is not modified.
+ func Layout(g *Graph, options ...LayoutOptions) error {
++	return LayoutContext(context.Background(), g, options...)
++}
++
++func LayoutContext(ctx context.Context, g *Graph, options ...LayoutOptions) error {
+ 	opts := LayoutOptions{}
+ 	if len(options) > 0 {
+ 		opts = options[0]
+ 	}
+ 	run := func(name string, fn func() error) error {
++		if err := ctx.Err(); err != nil {
++			return err
++		}
+ 		if !opts.DebugTiming {
+ 			return fn()
+ 		}
+@@ -35,7 +43,7 @@
+ 	}); err != nil {
+ 		return err
+ 	}
+-	if err := run("  runLayout", func() error { return runLayout(layoutGraph) }); err != nil {
++	if err := run("  runLayout", func() error { return runLayout(ctx, layoutGraph) }); err != nil {
+ 		return err
+ 	}
+ 	return run("  updateInputGraph", func() error {
+@@ -44,12 +52,22 @@
+ 	})
+ }
+ 
+-func runLayout(g *Graph) error {
++func runLayout(ctx context.Context, g *Graph) error {
++	check := func() error { return ctx.Err() }
+ 	makeSpaceForEdgeLabels(g)
++	if err := check(); err != nil {
++		return err
++	}
+ 	removeSelfEdges(g)
+ 	runAcyclic(g)
++	if err := check(); err != nil {
++		return err
++	}
+ 	runNestingGraph(g)
+ 	rank(asNonCompoundGraph(g))
++	if err := check(); err != nil {
++		return err
++	}
+ 	injectEdgeLabelProxies(g)
+ 	removeEmptyRanks(g)
+ 	cleanupNestingGraph(g)
+@@ -60,15 +78,24 @@
+ 	parentDummyChains(g)
+ 	addBorderSegments(g)
+ 	order(g)
++	if err := check(); err != nil {
++		return err
++	}
+ 	insertSelfEdges(g)
+ 	adjustCoordinateSystem(g)
+ 	position(g)
++	if err := check(); err != nil {
++		return err
++	}
+ 	positionSelfEdges(g)
+ 	removeBorderNodes(g)
+ 	undoNormalize(g)
+ 	fixupEdgeLabelCoords(g)
+ 	undoCoordinateSystem(g)
+ 	translateGraph(g)
++	if err := check(); err != nil {
++		return err
++	}
+ 	if err := assignNodeIntersects(g); err != nil {
+ 		return err
+ 	}

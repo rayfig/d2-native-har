@@ -1,0 +1,121 @@
+--- a/d2layouts/d2dagrelayout/layout.go
++++ b/d2layouts/d2dagrelayout/layout.go
+@@ -173,7 +173,7 @@
+ 		)
+ 	}
+ 
+-	if err := dagro.Layout(dagreGraph); err != nil {
++	if err := dagro.LayoutContext(ctx, dagreGraph); err != nil {
+ 		return err
+ 	}
+ 
+--- a/d2layouts/d2elklayout/layout.go
++++ b/d2layouts/d2elklayout/layout.go
+@@ -478,7 +478,7 @@
+ 		return err
+ 	}
+ 
+-	jsonOut, err := elk.LayoutJSON(raw)
++	jsonOut, err := elk.LayoutJSONContext(ctx, raw)
+ 	if err != nil {
+ 		return fmt.Errorf("native ELK layout failed: %w", err)
+ 	}
+--- a/d2layouts/d2talalayout/layout.go
++++ b/d2layouts/d2talalayout/layout.go
+@@ -5,7 +5,6 @@
+ 	"errors"
+ 	"fmt"
+ 	"reflect"
+-	"runtime"
+ 	"strconv"
+ 	"sync"
+ 
+@@ -16,7 +15,7 @@
+ const (
+ 	maxSeeds                  = 16
+ 	maxSeedEntries            = maxSeeds * 4
+-	defaultMaxSeedConcurrency = 4
++	defaultMaxSeedConcurrency = 1
+ )
+ 
+ // Options controls deterministic local layout attempts. The zero value uses
+@@ -55,7 +54,7 @@
+ }
+ 
+ func defaultSeedConcurrency() int {
+-	return min(runtime.GOMAXPROCS(0), defaultMaxSeedConcurrency)
++	return defaultMaxSeedConcurrency
+ }
+ 
+ func normalizeSeeds(seeds []int64) ([]int64, error) {
+--- a/d2renderers/d2svg/d2svg.go
++++ b/d2renderers/d2svg/d2svg.go
+@@ -4,6 +4,7 @@
+ 
+ import (
+ 	"bytes"
++	"context"
+ 	_ "embed"
+ 	"encoding/base64"
+ 	"errors"
+@@ -2834,6 +2835,13 @@
+ var DEFAULT_DARK_THEME *int64 = nil // no theme selected
+ 
+ func Render(diagram *d2target.Diagram, opts *RenderOpts) ([]byte, error) {
++	return RenderContext(context.Background(), diagram, opts)
++}
++
++func RenderContext(ctx context.Context, diagram *d2target.Diagram, opts *RenderOpts) ([]byte, error) {
++	if err := ctx.Err(); err != nil {
++		return nil, err
++	}
+ 	sketch := false
+ 	pad := DEFAULT_PADDING
+ 	tl, br := diagram.BoundingBox()
+@@ -2864,6 +2872,9 @@
+ 
+ 	// only define shadow filter if a shape uses it
+ 	for _, s := range diagram.Shapes {
++		if err := ctx.Err(); err != nil {
++			return nil, err
++		}
+ 		if s.Shadow {
+ 			defineShadowFilter(buf)
+ 			break
+@@ -2888,6 +2899,9 @@
+ 		}
+ 	}
+ 	for _, c := range diagram.Connections {
++		if err := ctx.Err(); err != nil {
++			return nil, err
++		}
+ 		if color.IsGradient(c.Stroke) {
+ 			defineGradients(buf, c.Stroke)
+ 		}
+@@ -2912,10 +2926,16 @@
+ 	idToShape := make(map[string]d2target.Shape)
+ 	allObjects := make([]DiagramObject, 0, len(diagram.Shapes)+len(diagram.Connections))
+ 	for _, s := range diagram.Shapes {
++		if err := ctx.Err(); err != nil {
++			return nil, err
++		}
+ 		idToShape[s.ID] = s
+ 		allObjects = append(allObjects, s)
+ 	}
+ 	for _, c := range diagram.Connections {
++		if err := ctx.Err(); err != nil {
++			return nil, err
++		}
+ 		allObjects = append(allObjects, c)
+ 	}
+ 
+@@ -2933,6 +2953,9 @@
+ 	}
+ 	markdown := newMarkdownRenderer(diagram.FontFamily, diagram.MonoFontFamily, inlineTheme)
+ 	for _, obj := range allObjects {
++		if err := ctx.Err(); err != nil {
++			return nil, err
++		}
+ 		if c, is := obj.(d2target.Connection); is {
+ 			labelMask, err := drawConnection(buf, isolatedDiagramHash, c, markers, idToShape, sketch, inlineTheme, markdown)
+ 			if err != nil {

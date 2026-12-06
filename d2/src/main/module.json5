@@ -1,0 +1,7 @@
+{
+  "module": {
+    "name": "d2",
+    "type": "har",
+    "deviceTypes": ["phone", "tablet", "2in1"]
+  }
+}

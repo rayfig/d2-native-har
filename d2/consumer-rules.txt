@@ -1,0 +1,6 @@
+-keep-property-name
+renderNativeD2
+cancelNativeD2
+-keep-global-name
+renderNativeD2
+cancelNativeD2

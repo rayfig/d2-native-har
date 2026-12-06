@@ -1,0 +1,14 @@
+.hvigor/
+.idea/
+build/
+oh_modules/
+oh-package-lock.json5
+local.properties
+d2/.cxx/
+d2/libs/
+d2/BuildProfile.ets
+__pycache__/
+.build-cache/
+*.so
+*.har
+*.hap

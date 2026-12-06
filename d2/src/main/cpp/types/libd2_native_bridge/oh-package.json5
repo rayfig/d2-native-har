@@ -1,0 +1,6 @@
+{
+  "name": "libd2_native_bridge.so",
+  "types": "./Index.d.ts",
+  "version": "1.0.0",
+  "description": "D2 Node-API bridge"
+}
